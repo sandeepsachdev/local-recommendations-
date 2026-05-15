@@ -16,48 +16,37 @@ public class RecommendationService {
 
     private final GeocodingService geocoding;
     private final GooglePlacesProvider googleProvider;
-    private final MockPlacesProvider mockProvider;
 
     public RecommendationService(GeocodingService geocoding,
-                                 GooglePlacesProvider googleProvider,
-                                 MockPlacesProvider mockProvider) {
+                                 GooglePlacesProvider googleProvider) {
         this.geocoding = geocoding;
         this.googleProvider = googleProvider;
-        this.mockProvider = mockProvider;
     }
 
-    public SearchResponse recommend(String locationQuery,
-                                    Double lat, Double lon,
+    public SearchResponse recommend(String suburb,
                                     String categorySlug,
                                     double radiusKm,
                                     Double minRating,
                                     String sort) {
+        if (!googleProvider.isEnabled()) {
+            return SearchResponse.error(
+                    "Google Places API key is not configured. Set the GOOGLE_PLACES_API_KEY " +
+                            "environment variable and restart the app.");
+        }
+
         Optional<ServiceCategory> categoryOpt = ServiceCategory.fromSlug(categorySlug);
         if (categoryOpt.isEmpty()) {
             return SearchResponse.error("Unknown category: " + categorySlug);
         }
         ServiceCategory category = categoryOpt.get();
 
-        Location centre;
-        if (lat != null && lon != null) {
-            centre = new Location(lat, lon, "Current location");
-        } else {
-            Optional<Location> geo = geocoding.geocode(locationQuery);
-            if (geo.isEmpty()) {
-                return SearchResponse.error(
-                        "Could not find location \"" + locationQuery + "\". " +
-                                "Try a major Australian suburb name or 4-digit postcode.");
-            }
-            centre = geo.get();
+        Optional<Location> geo = geocoding.geocode(suburb);
+        if (geo.isEmpty()) {
+            return SearchResponse.error("Please pick a Sydney suburb from the list.");
         }
+        Location centre = geo.get();
 
-        PlacesProvider provider = googleProvider.isEnabled() ? googleProvider : mockProvider;
-        List<Place> places = provider.findPlaces(centre, category, radiusKm);
-
-        if (places.isEmpty() && provider != mockProvider) {
-            places = mockProvider.findPlaces(centre, category, radiusKm);
-            provider = mockProvider;
-        }
+        List<Place> places = googleProvider.findPlaces(centre, category, radiusKm);
 
         for (Place p : places) {
             if (p.getDistanceKm() == 0 && (p.getLatitude() != 0 || p.getLongitude() != 0)) {
@@ -73,7 +62,7 @@ public class RecommendationService {
                 .sorted(sortFor(sort))
                 .collect(Collectors.toList());
 
-        return SearchResponse.success(centre, filtered, provider.name());
+        return SearchResponse.success(centre, filtered, "google");
     }
 
     private Comparator<Place> sortFor(String sort) {
@@ -91,6 +80,10 @@ public class RecommendationService {
 
     public List<ServiceCategory> categories() {
         return List.of(ServiceCategory.values());
+    }
+
+    public List<Location> suburbs() {
+        return geocoding.allSuburbs();
     }
 
     public boolean isUsingLiveData() {

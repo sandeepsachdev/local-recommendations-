@@ -2,8 +2,7 @@
     'use strict';
 
     const form = document.getElementById('searchForm');
-    const locationInput = document.getElementById('location');
-    const useLocationBtn = document.getElementById('useLocation');
+    const suburbSelect = document.getElementById('suburb');
     const categorySelect = document.getElementById('category');
     const radiusInput = document.getElementById('radius');
     const radiusLabel = document.getElementById('radiusLabel');
@@ -19,7 +18,6 @@
     const toggleButtons = document.querySelectorAll('.toggle-btn');
 
     let currentView = 'cards';
-    let currentCoords = null;
     let lastResponse = null;
 
     function updateRadiusLabel() {
@@ -47,69 +45,31 @@
         });
     });
 
-    useLocationBtn.addEventListener('click', () => {
-        if (!navigator.geolocation) {
-            showStatus('Geolocation is not available on this device.', true);
-            return;
-        }
-        useLocationBtn.disabled = true;
-        showStatus('Locating you…');
-        navigator.geolocation.getCurrentPosition(
-            (pos) => {
-                currentCoords = {
-                    lat: pos.coords.latitude,
-                    lon: pos.coords.longitude,
-                };
-                locationInput.value = 'Current location';
-                useLocationBtn.disabled = false;
-                hideStatus();
-                submitSearch();
-            },
-            (err) => {
-                useLocationBtn.disabled = false;
-                showStatus('Could not get your location: ' + err.message, true);
-            },
-            { enableHighAccuracy: true, timeout: 8000 }
-        );
-    });
-
-    locationInput.addEventListener('input', () => {
-        if (locationInput.value !== 'Current location') {
-            currentCoords = null;
-        }
-    });
-
     form.addEventListener('submit', (e) => {
         e.preventDefault();
         submitSearch();
     });
 
-    [categorySelect, radiusInput, minRatingInput, sortSelect].forEach((el) => {
+    [suburbSelect, categorySelect, radiusInput, minRatingInput, sortSelect].forEach((el) => {
         el.addEventListener('change', () => {
-            if (lastResponse) submitSearch();
+            if (suburbSelect.value) submitSearch();
         });
     });
 
     async function submitSearch() {
+        if (!suburbSelect.value) {
+            showStatus('Please pick a Sydney suburb.', true);
+            return;
+        }
+
         const params = new URLSearchParams();
+        params.set('suburb', suburbSelect.value);
         params.set('category', categorySelect.value);
         params.set('radiusKm', radiusInput.value);
         params.set('sort', sortSelect.value);
 
         const minRating = parseFloat(minRatingInput.value);
         if (minRating > 0) params.set('minRating', minRating.toFixed(1));
-
-        if (currentCoords) {
-            params.set('lat', currentCoords.lat);
-            params.set('lon', currentCoords.lon);
-        } else {
-            const loc = locationInput.value.trim();
-            if (!loc) {
-                showStatus('Enter a postcode or suburb, or use your current location.', true);
-                return;
-            }
-            params.set('location', loc);
-        }
 
         showStatus('Searching…');
         try {
@@ -142,19 +102,16 @@
 
     function render(data) {
         const categoryLabel = categorySelect.options[categorySelect.selectedIndex].text;
-        const place = data.location ? data.location.displayName : 'your location';
+        const place = data.location ? data.location.displayName : 'your suburb';
         resultsTitle.textContent = `${categoryLabel} near ${place}`;
-        const sourceNote = data.dataSource === 'google'
-            ? 'Live results from Google Places.'
-            : 'Showing demo data — set GOOGLE_PLACES_API_KEY for live results.';
-        resultsMeta.textContent = `${data.places.length} result${data.places.length === 1 ? '' : 's'} · ${sourceNote}`;
+        resultsMeta.textContent = `${data.places.length} result${data.places.length === 1 ? '' : 's'}`;
 
         results.classList.toggle('cards-view', currentView === 'cards');
         results.classList.toggle('list-view', currentView === 'list');
         results.innerHTML = '';
 
         if (data.places.length === 0) {
-            showStatus('No places match those filters. Try widening the distance or lowering the rating.', false);
+            showStatus('No places found. Try a different suburb, wider distance, or lower rating.', false);
             return;
         }
 

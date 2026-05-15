@@ -34,14 +34,12 @@ public class RecommendationController {
 
     @GetMapping("/recommendations")
     public SearchResponse recommendations(
-            @RequestParam(required = false) String location,
-            @RequestParam(required = false) Double lat,
-            @RequestParam(required = false) Double lon,
+            @RequestParam String suburb,
             @RequestParam(defaultValue = "coffee_shop") String category,
             @RequestParam(defaultValue = "5") double radiusKm,
             @RequestParam(required = false) Double minRating,
             @RequestParam(defaultValue = "rating") String sort
     ) {
-        return service.recommend(location, lat, lon, category, radiusKm, minRating, sort);
+        return service.recommend(suburb, category, radiusKm, minRating, sort);
     }
 }
